@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Win11 装完进不了系统排查手册 - 0xc.in</title>
+<meta name="theme-color" content="#1a1f2e">
+<meta name="description" content="Win11 装完拔 U 盘就回 BIOS、找不到 Windows Boot Manager、一声不响回 BIOS？按症状逐步排查：启动项、CSM、ESP、x64/ARM64、bcdboot、安全启动。">
+<style>
+:root{
+  --accent:#2563b8;--warn:#8A6D1F;--ok:#137a53;--danger:#B33A22;
+  --bg:#f3f6f8;--card:#ffffff;--fg:#23272e;--fg-soft:#5b6470;--fg-dim:#8a929c;
+  --line:#e6eaee;--line-soft:#f0f3f5;
+  --tint-ok:#e9f7f1;--tint-warn:#fdf3e3;--tint-danger:#fdeeeb;--tint-note:#f2f5f8;--tint-acc:#e8f0fb;
+  --code-bg:#1d2330;--code-fg:#e6e9ee;--radius:12px;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --accent:#6aa5ff;--warn:#d8b25c;--ok:#4fcfa0;--danger:#ff7a5c;
+    --bg:#14171c;--card:#1c2027;--fg:#e6e9ee;--fg-soft:#a8b0bb;--fg-dim:#79828e;
+    --line:#2c323b;--line-soft:#242932;
+    --tint-ok:#16302a;--tint-warn:#332a16;--tint-danger:#38211d;--tint-note:#232831;--tint-acc:#1b2840;
+    --code-bg:#0f1218;
+  }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--bg);color:var(--fg);line-height:1.7;font-size:15px;padding-bottom:env(safe-area-inset-bottom)}
+a{color:var(--accent)}
+.wrap{max-width:760px;margin:0 auto;padding:0 14px 40px}
+
+.hero{background:linear-gradient(135deg,#1a1f2e 0%,#30333c 100%);color:#fff;padding:22px 14px 18px}
+.hero-in{max-width:760px;margin:0 auto}
+.hero h1{font-size:21px;font-weight:700;letter-spacing:.5px}
+.hero .scope{font-size:12.5px;color:#a9b2c0;margin-top:5px}
+.hero .home{font-size:12px;color:#8b94a3;text-decoration:none;float:right}
+
+.searchwrap{position:sticky;top:0;z-index:30;background:var(--bg);border-bottom:1px solid var(--line);
+  padding:10px 14px 10px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.searchwrap .in{max-width:760px;margin:0 auto;position:relative}
+#q{width:100%;padding:11px 36px 11px 14px;font-size:16px;border:1.5px solid var(--line);border-radius:10px;
+  background:var(--card);color:var(--fg);outline:none;font-family:inherit}
+#q:focus{border-color:var(--accent)}
+#clearBtn{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;
+  color:var(--fg-dim);font-size:20px;padding:4px 8px;cursor:pointer;display:none}
+
+section{margin-top:18px}
+.sec-title{font-size:13px;font-weight:700;color:var(--fg-dim);letter-spacing:1px;margin:0 2px 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+
+.key{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);
+  border-radius:var(--radius);padding:12px 14px;margin-top:14px}
+.key b{color:var(--accent);font-size:14px}
+.key p{font-size:13.5px;color:var(--fg-soft);margin-top:3px}
+
+/* symptom table */
+.sym{display:block;width:100%;text-align:left;font-family:inherit;color:inherit;cursor:pointer;
+  background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin-top:8px}
+.sym:first-child{margin-top:0}
+.sym:hover{border-color:var(--accent)}
+.sym .s{font-size:15px;font-weight:700}
+.sym .c{font-size:13px;color:var(--fg-soft);margin-top:2px}
+.sym .go{font-size:12.5px;color:var(--accent);font-weight:600;margin-top:4px}
+
+/* steps */
+details.step{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);margin-top:8px;overflow:hidden;scroll-margin-top:70px}
+details.step > summary{cursor:pointer;padding:13px 14px;display:flex;align-items:center;gap:10px;list-style:none}
+details.step > summary::-webkit-details-marker{display:none}
+.num{flex:0 0 auto;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px;
+  font-weight:700;display:flex;align-items:center;justify-content:center}
+details.step.done .num{background:var(--ok)}
+.st{font-size:15.5px;font-weight:700}
+.sd{font-size:12px;color:var(--fg-dim)}
+.arw{margin-left:auto;color:var(--fg-dim);font-size:12px;transition:transform .15s}
+details.step[open] > summary .arw{transform:rotate(90deg)}
+details.step[open] > summary{border-bottom:1px solid var(--line-soft)}
+.body{padding:12px 14px 14px;font-size:14px}
+.body p{margin-top:8px}
+.body p:first-child{margin-top:0}
+.body ol,.body ul{margin:8px 0 0 20px}
+.body li{margin-top:3px}
+.body table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:10px;border:1px solid var(--line);border-radius:8px}
+.body th,.body td{padding:7px 10px;border-top:1px solid var(--line-soft);text-align:left;vertical-align:top}
+.body th{background:var(--tint-note);font-size:12.5px;color:var(--fg-soft);border-top:0}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;background:var(--tint-note);
+  padding:1px 5px;border-radius:4px;word-break:break-all}
+.cmd{position:relative;background:var(--code-bg);color:var(--code-fg);border-radius:9px;margin-top:10px;
+  padding:11px 64px 11px 12px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;white-space:pre-wrap;word-break:break-all}
+.cmd button{position:absolute;top:7px;right:7px;border:0;border-radius:6px;background:rgba(255,255,255,.14);
+  color:#fff;font-size:12px;padding:4px 9px;cursor:pointer;font-family:inherit}
+.cmd button.ok{background:var(--ok)}
+.cmd-note{font-size:12px;color:var(--fg-dim);margin-top:4px}
+
+.blk{border-radius:9px;padding:10px 12px;margin-top:10px;font-size:13.5px;border-left:4px solid var(--line)}
+.blk .bt{font-size:12px;font-weight:700;letter-spacing:.5px;margin-bottom:2px}
+.blk.ok{background:var(--tint-ok);border-left-color:var(--ok)} .blk.ok .bt{color:var(--ok)}
+.blk.warn{background:var(--tint-warn);border-left-color:var(--warn)} .blk.warn .bt{color:var(--warn)}
+.blk.bad{background:var(--tint-danger);border-left-color:var(--danger)} .blk.bad .bt{color:var(--danger)}
+.blk.info{background:var(--tint-acc);border-left-color:var(--accent)} .blk.info .bt{color:var(--accent)}
+.star{display:inline-block;font-size:11px;font-weight:700;background:var(--tint-warn);color:var(--warn);border-radius:5px;padding:0 6px;margin-left:6px}
+.donebtn{margin-top:12px;border:1px solid var(--line);background:var(--card);color:var(--fg-soft);border-radius:8px;
+  padding:6px 12px;font-size:13px;cursor:pointer;font-family:inherit}
+details.step.done .donebtn{background:var(--tint-ok);border-color:var(--ok);color:var(--ok)}
+
+/* progress */
+.prog{font-size:12.5px;color:var(--fg-dim);margin:0 2px 8px;display:flex;justify-content:space-between}
+.prog button{border:0;background:none;color:var(--fg-dim);font-size:12.5px;cursor:pointer;text-decoration:underline;font-family:inherit}
+
+/* tables outside steps */
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.tbl th,.tbl td{padding:9px 12px;border-top:1px solid var(--line-soft);text-align:left;vertical-align:top}
+.tbl th{background:var(--tint-note);font-size:12.5px;color:var(--fg-soft);border-top:0}
+.tbl td:first-child{font-weight:700;white-space:nowrap}
+
+/* checklist */
+.chk{list-style:none;margin:0;padding:6px 14px}
+.chk li{padding:8px 0;border-top:1px solid var(--line-soft);font-size:14px}
+.chk li:first-child{border-top:0}
+.chk label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.chk input{margin-top:5px;width:16px;height:16px;accent-color:var(--ok)}
+.chk input:checked + span{color:var(--fg-dim);text-decoration:line-through}
+
+/* case */
+.case{padding:14px;font-size:14px}
+.case h3{font-size:15.5px}
+.case .meta{font-size:12.5px;color:var(--fg-dim);margin-top:2px}
+.case ol{margin:10px 0 0 20px}
+.case li{margin-top:4px}
+.case li.hit{font-weight:700;color:var(--danger)}
+
+.empty{text-align:center;color:var(--fg-dim);font-size:14px;padding:22px 0;display:none}
+.hidden{display:none !important}
+mark{background:rgba(37,99,184,.22);color:inherit;border-radius:3px;padding:0 1px}
+footer{margin-top:22px;font-size:12px;color:var(--fg-dim);text-align:center;line-height:2}
+footer a{color:var(--fg-soft)}
+
+@media print{
+  .searchwrap,.hero .home,.donebtn,.cmd button,.prog button,footer .noprint{display:none !important}
+  body{background:#fff;font-size:12px}
+  .hero{background:none;color:#000;border-bottom:2px solid #000}
+  .hero .scope{color:#444}
+  details.step .body{display:block}
+}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-in">
+    <a class="home" href="../index.html">← 0xc.in</a>
+    <h1>Win11 装完进不了系统 · 排查手册</h1>
+    <p class="scope">适用：拔 U 盘就回 BIOS · 启动项没有 Windows · 插着 U 盘总进 U 盘 · 引导报错。先确认，再动手，别急着重装。</p>
+  </div>
+</header>
+
+<div class="searchwrap">
+  <div class="in">
+    <input id="q" type="search" autocomplete="off" placeholder="搜症状 / 报错码 / 命令：0xc000000e、bcdboot、ARM64、安全启动">
+    <button id="clearBtn" aria-label="清空">×</button>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <div class="key searchable" data-k="一声不响 直接回bios 没有报错 架构 arm64 安全启动">
+    <b>🔑 关键判断</b>
+    <p>引导文件只要能被运行，哪怕系统有问题，也会出现 Windows 的报错界面。<b>一声不响地直接回到 BIOS</b>，说明主板根本没运行这个引导文件——优先怀疑<b>系统架构（ARM64）</b>和<b>安全启动</b>。</p>
+  </div>
+
+  <section>
+    <div class="sec-title">先对号入座 · 点一下跳到对应步骤</div>
+    <div id="syms">
+      <button class="sym searchable" data-to="s1" data-k="插着u盘每次都进u盘 启动顺序 安装被打断">
+        <div class="s">插着 U 盘每次都进 U 盘</div>
+        <div class="c">启动顺序里 U 盘排前面，或安装重启时又进了 U 盘，安装流程被打断</div>
+        <div class="go">→ 第 1、7 步</div>
+      </button>
+      <button class="sym searchable" data-to="s2" data-k="拔了u盘直接进bios 没有windows boot manager 启动项 引导没写进去 别的硬盘">
+        <div class="s">拔了 U 盘直接进 BIOS，启动项里没有 Windows Boot Manager</div>
+        <div class="c">引导没写进去，或写到了别的硬盘</div>
+        <div class="go">→ 第 2、3、5 步</div>
+      </button>
+      <button class="sym searchable" data-to="s4" data-k="有windows boot manager 选了还是回bios 没有任何报错 架构 arm64 安全启动 签名">
+        <div class="s">有 Windows Boot Manager，选了还是回 BIOS，没有任何报错</div>
+        <div class="c">主板拒绝运行引导文件：系统架构不对（ARM64）或安全启动签名没通过</div>
+        <div class="go">→ 第 4、6 步（先看第 4 步，十秒钟就能确认）</div>
+      </button>
+      <button class="sym searchable" data-to="s5" data-k="0xc000000e 0xc0000225 0xc000000f bcd 损坏 windows 标志后报错">
+        <div class="s">出现 Windows 标志后报错：0xc000000e / 0xc0000225</div>
+        <div class="c">引导找得到，但 BCD 指向错误或已损坏</div>
+        <div class="go">→ 第 5 步</div>
+      </button>
+      <button class="sym searchable" data-to="appx" data-k="蓝屏 inaccessible_boot_device ahci raid vmd 硬盘模式 驱动">
+        <div class="s">蓝屏 INACCESSIBLE_BOOT_DEVICE</div>
+        <div class="c">硬盘模式（AHCI / RAID / VMD）或驱动问题</div>
+        <div class="go">→ 附录 A</div>
+      </button>
+      <button class="sym searchable" data-to="s6" data-k="secure boot violation 安全启动报错 签名">
+        <div class="s">Secure Boot Violation 安全启动报错</div>
+        <div class="c">引导文件签名不被主板认可</div>
+        <div class="go">→ 第 6 步</div>
+      </button>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-title">准备工具</div>
+    <div class="card searchable" data-k="工具 pe u盘 微pe 优启通 diskgenius 镜像 x64 快捷键 华硕 f8 技嘉 f12 微星 f11 华擎">
+      <div class="body">
+        <ul>
+          <li>一个 <b>WinPE 启动 U 盘</b>（微 PE、优启通等），里面要有 <b>DiskGenius</b> 和<b>命令提示符</b></li>
+          <li>一个<b>正确版本</b>的 Windows 11 镜像（x64 电脑必须用 <b>x64</b> 版本）</li>
+          <li>手机，用来拍下 BIOS 设置和报错画面</li>
+        </ul>
+        <table>
+          <tr><th>品牌</th><th>启动菜单</th><th>进 BIOS</th></tr>
+          <tr><td>华硕 ASUS</td><td>F8</td><td>Del / F2</td></tr>
+          <tr><td>技嘉 Gigabyte</td><td>F12</td><td>Del</td></tr>
+          <tr><td>微星 MSI</td><td>F11</td><td>Del</td></tr>
+          <tr><td>华擎 ASRock</td><td>F11</td><td>Del / F2</td></tr>
+        </table>
+        <p class="cmd-note">笔记本的快捷键各不相同，请查看机型说明。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-title">排查步骤 · 按顺序来，每一步排除一类原因</div>
+    <div class="prog"><span id="progTxt">已完成 0 / 8 步</span><button id="resetBtn">重置进度</button></div>
+    <div id="steps">
+
+      <details class="step searchable" id="s1" data-k="第1步 bios 启动项 windows boot manager 启动菜单 f10 保存">
+        <summary><span class="num">1</span><div><div class="st">检查 BIOS 里的启动项</div><div class="sd">看有没有 Windows Boot Manager</div></div><span class="arw">▶</span></summary>
+        <div class="body">
+          <ol>
+            <li>进 BIOS，打开「启动 / Boot」页。</li>
+            <li>看启动选项里有没有 <b>Windows Boot Manager (硬盘型号)</b>。</li>
+          </ol>
+          <div class="blk ok"><div class="bt">✅ 有</div>把它设为启动选项 #1，按 F10 保存重启。还进不去就继续往下查。</div>
+          <div class="blk warn"><div class="bt">⚠️ 没有，或只显示硬盘名</div>继续往下查（第 2、3、5 步）。</div>
+          <p>也可以开机按启动菜单键（比如华硕按 F8），<b>手动选择</b> Windows Boot Manager，看看能不能启动。</p>
+        </div>
+      </details>
+
+      <details class="step searchable" id="s2" data-k="第2步 csm legacy uefi gpt mbr esp 启动模式 兼容性支持模块 显卡 无画面 clr_cmos">
+        <summary><span class="num">2</span><div><div class="st">检查启动模式（CSM / Legacy）</div><div class="sd">Win11 应该用 UEFI + GPT</div></div><span class="arw">▶</span></summary>
+        <div class="body">
+          <table>
+            <tr><th>启动模式</th><th>分区格式</th><th>引导所在位置</th></tr>
+            <tr><td>UEFI（推荐）</td><td>GPT</td><td>EFI 分区（ESP，FAT32，100–300MB）</td></tr>
+            <tr><td>Legacy / CSM</td><td>MBR</td><td>活动分区</td></tr>
+          </table>
+          <ul>
+            <li>在 BIOS「启动 → CSM（兼容性支持模块）」里设为 <b>Disabled</b>，只用 UEFI。</li>
+            <li>启动模式和分区格式不一致（UEFI 配 MBR，或 Legacy 配 GPT）就会进不去。</li>
+          </ul>
+          <div class="blk warn"><div class="bt">⚠️ 关闭 CSM 后没画面？</div>很老的显卡（约 2013 年以前）关闭 CSM 后开机可能没有画面。拔掉主板电池或短接 CLR_CMOS 清除 BIOS 设置就能恢复。</div>
+        </div>
+      </details>
+
+      <details class="step searchable" id="s3" data-k="第3步 diskgenius pe 系统分区 esp efi msr 多硬盘 残留 引导写到另一块盘">
+        <summary><span class="num">3</span><div><div class="st">确认系统装在哪块盘、分区是否完整</div><div class="sd">PE 里用 DiskGenius 逐盘检查</div></div><span class="arw">▶</span></summary>
+        <div class="body">
+          <p>插上 PE U 盘进入 PE，打开 <b>DiskGenius</b>，逐个点开每块硬盘：</p>
+          <ol>
+            <li>找到装了系统的分区：里面有 <code>Windows</code>、<code>Program Files</code>、<code>Users</code>。记下它在 PE 里的盘符，比如 <code>E:</code>。</li>
+            <li>确认系统所在的<b>这块盘</b>：分区表是 <b>GPT</b>；有一个 <b>ESP / EFI 分区</b>（FAT32，100–300MB），记下盘符，比如 <code>H:</code>；MSR 分区（16–128MB）没有也不影响启动。</li>
+            <li>检查<b>其他硬盘</b>上有没有残留的 EFI 分区。</li>
+          </ol>
+          <div class="blk bad"><div class="bt">🕳️ 多硬盘的坑</div>电脑里有多块硬盘时，安装程序可能把引导写到另一块盘上，甚至写进 U 盘。结果就是拔掉那块盘或 U 盘后系统进不去。</div>
+        </div>
+      </details>
+
+      <details class="step searchable" id="s4" data-k="第4步 架构 x64 arm64 bootx64.efi bootaa64.efi program files arm sysarm32 dism get-wiminfo 镜像 a64 体系结构">
+        <summary><span class="num">4</span><div><div class="st">检查系统架构（x64 还是 ARM64）<span class="star">最容易漏</span></div><div class="sd">做起来最快，十秒钟确认</div></div><span class="arw">▶</span></summary>
+        <div class="body">
+          <p>打开 ESP 分区里的 <code>EFI\Boot</code> 文件夹，看文件名：</p>
+          <table>
+            <tr><th>文件名</th><th>架构</th><th>能用在哪</th></tr>
+            <tr><td><code>bootx64.efi</code></td><td>x64</td><td>Intel / AMD 电脑 ✅</td></tr>
+            <tr><td><code>bootaa64.efi</code></td><td><b>ARM64</b></td><td>只能用在骁龙等 ARM 电脑，<b>Intel / AMD 主板会直接跳过它</b> ❌</td></tr>
+          </table>
+          <p>其他判断方法：</p>
+          <ul>
+            <li>系统分区里有 <code>Program Files (Arm)</code> 或 <code>Windows\SysArm32</code> 文件夹，就是 ARM64 系统。</li>
+            <li>镜像文件名带 <code>Arm64</code>、<code>A64</code> 的是 ARM 版，带 <code>x64</code> 的才对。</li>
+            <li>安装前直接检查镜像（<code>X:</code> 换成镜像所在盘符；文件是 install.esd 就换文件名）：</li>
+          </ul>
+          <div class="cmd"><span>dism /Get-WimInfo /WimFile:X:\sources\install.wim /Index:1</span><button data-copy>复制</button></div>
+          <p class="cmd-note">看结果里的「体系结构」一行，显示 x64 才正确。</p>
+          <div class="blk bad"><div class="bt">❌ 如果是 ARM64</div>重写引导、改 BIOS 设置都没用，只能换 <b>x64 版本镜像重装</b>，见第 8 步。</div>
+        </div>
+      </details>
+
+      <details class="step searchable" id="s5" data-k="第5步 bcdboot 重写引导 uefi legacy esp 格式化 fat32 ntbootautofix 已成功创建启动文件 bcd">
+        <summary><span class="num">5</span><div><div class="st">重写引导（bcdboot）</div><div class="sd">确认系统完整、架构正确之后再做</div></div><span class="arw">▶</span></summary>
+        <div class="body">
+          <p><b>UEFI（推荐）</b></p>
+          <ol>
+            <li>如果 ESP 分区没有盘符，先在 DiskGenius 里给它分配一个，比如 <code>H:</code>。</li>
+            <li>（可选，清掉残留的旧引导）右键这块盘上的 ESP 分区 → 格式化 → FAT32。</li>
+            <li>打开命令提示符，执行：</li>
+          </ol>
+          <div class="cmd"><span>bcdboot E:\Windows /s H: /f UEFI</span><button data-copy>复制</button></div>
+          <p class="cmd-note"><code>E:</code> 换成 Windows 所在的盘符，<code>H:</code> 换成 ESP 的盘符。</p>
+          <ol start="4">
+            <li>必须看到「<b>已成功创建启动文件</b>」才算成功。</li>
+            <li>拔掉 U 盘重启，在 BIOS 里把 Windows Boot Manager 设为第一启动项。</li>
+          </ol>
+          <div class="blk bad"><div class="bt">⚠️ 格式化只动一块盘</div>只格式化<b>系统所在那块盘</b>上的 ESP，不要动其他分区。</div>
+          <p><b>Legacy / MBR（不推荐，仅供参考）</b>，前提是 C: 是活动分区：</p>
+          <div class="cmd"><span>bcdboot C:\Windows /s C: /f BIOS</span><button data-copy>复制</button></div>
+          <div class="blk info"><div class="bt">💡 偷懒的办法</div>PE 里一般自带「引导修复」工具（比如 NTBootAutofix），可以一键修复。</div>
+        </div>
+      </details>
+
+      <details class="step searchable" id="s6" data-k="第6步 安全启动 secure boot violation 密钥 其他操作系统 2023 证书 bios 更新 启动覆盖">
+        <summary><span class="num">6</span><div><div class="st">排除安全启动签名问题</div><div class="sd">报 Secure Boot Violation，或重写引导后仍回 BIOS</div></div><span class="arw">▶</span></summary>
+        <div class="body">
+          <ol>
+            <li>进 BIOS →「启动 → 安全启动菜单」。</li>
+            <li>把「操作系统类型」改为<b>其他操作系统</b>。如果改不了，就进「密钥管理」清除安全启动密钥。</li>
+            <li>确认「安全启动状态」显示<b>关闭 / 未启用</b>。</li>
+            <li>保存后，在「退出 → 启动覆盖」里手动选择 Windows Boot Manager 启动。</li>
+          </ol>
+          <div class="blk ok"><div class="bt">✅ 关闭后能进系统</div>是签名问题。把 BIOS 更新到最新版（新版 BIOS 一般带有微软 2023 年的新证书），再重新打开安全启动。</div>
+          <div class="blk warn"><div class="bt">⚠️ 关闭后还是进不去</div>跟签名无关，回到第 4 步查架构。</div>
+          <p class="cmd-note">说明：微软正在把 Windows 的安全启动证书从 2011 版换成 2023 版，BIOS 太旧可能不认新签名的引导文件。</p>
+        </div>
+      </details>
+
+      <details class="step searchable" id="s7" data-k="第7步 u盘 反复打断 自动重启 第一次重启 拔掉u盘 启动顺序 安装不完整">
+        <summary><span class="num">7</span><div><div class="st">检查是否被 U 盘反复打断</div><div class="sd">安装中途会自动重启几次</div></div><span class="arw">▶</span></summary>
+        <div class="body">
+          <p>安装过程中会自动重启几次，<b>第一次重启后应该从硬盘继续安装</b>。如果启动顺序里 U 盘排前面，就会又进入安装程序，流程被打断，最后系统装不完整。</p>
+          <div class="blk ok"><div class="bt">✅ 正确做法</div>看到<b>第一次自动重启时，马上拔掉 U 盘</b>，或者在 BIOS 里把硬盘设为第一启动项。</div>
+        </div>
+      </details>
+
+      <details class="step searchable" id="s8" data-k="第8步 重装 最稳 x64 微软官网 media creation tool rufus 拔数据线 分区 winntsetup 引导驱动器 iso">
+        <summary><span class="num">8</span><div><div class="st">最稳的重装方法</div><div class="sd">都查过还不行，或发现装成了 ARM64</div></div><span class="arw">▶</span></summary>
+        <div class="body">
+          <ol>
+            <li>去<b>微软官网</b>下载 Windows 11，选「<b>x64 设备</b>」对应的 ISO，确认文件名里是 x64。</li>
+            <li>用微软媒体创建工具（Media Creation Tool）或 Rufus 制作启动 U 盘。</li>
+            <li><b>关机，拔掉其他硬盘的数据线</b>，只留要装系统的那块。</li>
+            <li>BIOS：CSM = Disabled，安全启动 = Windows UEFI 模式。</li>
+            <li>从 U 盘启动安装，在分区界面<b>删掉这块盘上的所有分区</b>，选「未分配的空间」直接下一步，让安装程序自己分区。</li>
+            <li><b>第一次自动重启时拔掉 U 盘</b>。</li>
+            <li>装完进入桌面后，再把其他硬盘接回去。</li>
+          </ol>
+          <div class="blk info"><div class="bt">💡 用 PE + WinNTSetup 安装时</div>引导驱动器选 ESP 分区，安装驱动器选系统分区。加载镜像时<b>看清楚架构是 x64</b>。装完可再执行一次第 5 步的 <code>bcdboot</code> 命令，确保引导正确。</div>
+        </div>
+      </details>
+
+    </div>
+    <div class="empty" id="empty">没找到匹配的内容，换个词试试（症状、报错码、命令）</div>
+  </section>
+
+  <section id="preSec">
+    <div class="sec-title">安装前检查清单 · 防止再出问题</div>
+    <div class="card searchable" data-k="安装前 检查清单 x64 csm gpt 拔u盘 bootx64">
+      <ul class="chk" id="chk">
+        <li><label><input type="checkbox"><span>镜像来自微软官网，文件名里是 <b>x64</b>，不是 Arm64 / A64</span></label></li>
+        <li><label><input type="checkbox"><span>安装前只留目标硬盘，其他硬盘先断开</span></label></li>
+        <li><label><input type="checkbox"><span>BIOS：CSM 关闭，只用 UEFI 启动</span></label></li>
+        <li><label><input type="checkbox"><span>目标硬盘使用 GPT 分区表</span></label></li>
+        <li><label><input type="checkbox"><span>第一次自动重启时拔掉 U 盘</span></label></li>
+        <li><label><input type="checkbox"><span>装完检查 ESP 里的 <code>EFI\Boot</code>，应该有 <code>bootx64.efi</code></span></label></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="appx">
+    <div class="sec-title">附录 A · 常见报错代码</div>
+    <div class="card searchable" data-k="报错 代码 0xc000000e 0xc0000225 0xc000000f inaccessible_boot_device secure boot violation 一声不响 ahci raid vmd">
+      <table class="tbl">
+        <tr><th>报错</th><th>含义</th><th>处理方法</th></tr>
+        <tr><td>0xc000000e</td><td>找不到启动设备，BCD 指向的分区不对</td><td>第 5 步重写引导</td></tr>
+        <tr><td>0xc0000225<br>0xc000000f</td><td>BCD 丢失或损坏</td><td>第 5 步重写引导</td></tr>
+        <tr><td>INACCESSIBLE_BOOT_DEVICE</td><td>系统找不到启动盘的驱动</td><td>BIOS 里检查 SATA 模式（AHCI / RAID），以及 Intel VMD 是否开启，改回安装时的设置</td></tr>
+        <tr><td>Secure Boot Violation</td><td>引导文件签名验证失败</td><td>第 6 步</td></tr>
+        <tr><td>一声不响直接回 BIOS</td><td>主板没运行引导文件</td><td>第 4 步（查架构）→ 第 6 步</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-title">附录 B · 常用命令</div>
+    <div class="card searchable" data-k="命令 bcdboot dism bcdedit uefi legacy 引导 镜像 架构 启动配置">
+      <div class="body">
+        <p>重写 UEFI 引导</p>
+        <div class="cmd"><span>bcdboot E:\Windows /s H: /f UEFI</span><button data-copy>复制</button></div>
+        <p>同时写入 UEFI 和 Legacy 引导</p>
+        <div class="cmd"><span>bcdboot E:\Windows /s H: /f ALL</span><button data-copy>复制</button></div>
+        <p>查看镜像的版本和架构</p>
+        <div class="cmd"><span>dism /Get-WimInfo /WimFile:X:\sources\install.wim /Index:1</span><button data-copy>复制</button></div>
+        <p>查看当前的启动配置</p>
+        <div class="cmd"><span>bcdedit /enum all</span><button data-copy>复制</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-title">案例复盘</div>
+    <div class="card searchable" data-k="案例 复盘 arm64 华硕 rog 三星 860 evo 一声不响 回bios bootaa64">
+      <div class="case">
+        <h3>装成 ARM64 版本，开机直接回 BIOS</h3>
+        <div class="meta">华硕 ROG 主板 · 三块硬盘（三星 860 EVO 250G 装系统，另两块是数据盘）</div>
+        <p style="margin-top:8px"><b>症状：</b>装完系统后插着 U 盘就一直进 U 盘，拔掉 U 盘就直接进 BIOS。</p>
+        <ol>
+          <li>BIOS 里能看到 <code>Windows Boot Manager (Samsung SSD 860 EVO)</code>，说明引导项存在。</li>
+          <li>PE 里用 DiskGenius 检查：三星盘是 GPT，有 200MB 的 ESP 和系统分区，结构正常；另两块盘没有残留 EFI 分区。</li>
+          <li>格式化 ESP，执行 <code>bcdboot E:\Windows /s H: /f UEFI</code>，显示创建成功。</li>
+          <li>CSM 设为仅 UEFI，拔掉 U 盘重启，<b>还是直接回 BIOS，没有任何报错</b>。</li>
+          <li>怀疑安全启动签名问题，准备关闭安全启动测试……</li>
+          <li class="hit">最终发现：装的是 ARM64 版本，ESP 里 <code>EFI\Boot</code> 是 <code>bootaa64.efi</code>。</li>
+        </ol>
+        <div class="blk bad"><div class="bt">原因</div>x64 主板运行不了 ARM64 的引导文件，所以跳过它回到 BIOS。重写引导写进去的也是 ARM64 文件，自然没用。</div>
+        <div class="blk ok"><div class="bt">解决</div>换微软官网的 x64 镜像重装。</div>
+        <div class="blk info"><div class="bt">教训</div>
+          <ul style="margin:4px 0 0 18px">
+            <li>「引导修复成功，但开机还是一声不响回 BIOS」，<b>先去 ESP 看 <code>EFI\Boot</code> 的文件名</b>，十秒钟就能确认。</li>
+            <li>下载镜像时看清文件名，微软官网的 ARM64 下载入口就在 x64 旁边，很容易点错。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="noprint"><a href="javascript:window.print()">打印这份手册</a> · <a href="../index.html">回到 0xc.in</a></div>
+    <div>操作前请备份重要数据；命令中的盘符以你在 PE 里看到的为准。</div>
+  </footer>
+</div>
+
+<script>
+(function(){
+'use strict';
+var KEY='win11boot.done.v1', chkKey='win11boot.chk.v1';
+var steps=[].slice.call(document.querySelectorAll('details.step'));
+
+/* ---- progress ---- */
+function load(k){try{return JSON.parse(localStorage.getItem(k)||'[]');}catch(e){return [];}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+function refresh(){
+  var n=steps.filter(function(s){return s.classList.contains('done');}).length;
+  document.getElementById('progTxt').textContent='已完成 '+n+' / '+steps.length+' 步';
+  save(KEY,steps.filter(function(s){return s.classList.contains('done');}).map(function(s){return s.id;}));
+}
+var done=load(KEY);
+steps.forEach(function(s){
+  if(done.indexOf(s.id)>-1) s.classList.add('done');
+  var b=document.createElement('button');
+  b.className='donebtn';
+  function lbl(){b.textContent=s.classList.contains('done')?'✓ 已排查，不是这个原因':'标记：这一步已排查';}
+  lbl();
+  b.addEventListener('click',function(){s.classList.toggle('done');lbl();refresh();});
+  s.querySelector('.body').appendChild(b);
+});
+refresh();
+document.getElementById('resetBtn').addEventListener('click',function(){
+  steps.forEach(function(s){s.classList.remove('done');var b=s.querySelector('.donebtn');if(b)b.textContent='标记：这一步已排查';});
+  refresh();
+});
+
+/* ---- checklist persistence ---- */
+var boxes=[].slice.call(document.querySelectorAll('#chk input'));
+var cd=load(chkKey);
+boxes.forEach(function(b,i){
+  b.checked=cd.indexOf(i)>-1;
+  b.addEventListener('change',function(){
+    save(chkKey,boxes.map(function(x,j){return x.checked?j:-1;}).filter(function(j){return j>-1;}));
+  });
+});
+
+/* ---- symptom jump ---- */
+[].forEach.call(document.querySelectorAll('.sym'),function(b){
+  b.addEventListener('click',function(){
+    var t=document.getElementById(b.getAttribute('data-to'));
+    if(!t) return;
+    if(t.tagName==='DETAILS') t.open=true;
+    t.scrollIntoView({behavior:'smooth',block:'start'});
+  });
+});
+
+/* ---- copy ---- */
+function copyText(t,btn){
+  function ok(){btn.textContent='已复制';btn.classList.add('ok');
+    setTimeout(function(){btn.textContent='复制';btn.classList.remove('ok');},1400);}
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(ok,fallback);}
+  else fallback();
+  function fallback(){
+    var ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy');ok();}catch(e){}
+    document.body.removeChild(ta);
+  }
+}
+[].forEach.call(document.querySelectorAll('[data-copy]'),function(b){
+  b.addEventListener('click',function(){copyText(b.parentNode.querySelector('span').textContent,b);});
+});
+
+/* ---- search ---- */
+var q=document.getElementById('q'), clr=document.getElementById('clearBtn'), empty=document.getElementById('empty');
+var items=[].slice.call(document.querySelectorAll('.searchable'));
+function norm(s){return String(s||'').toLowerCase().replace(/[\s+\-_·、,，.。:：\\（）()]/g,'');}
+items.forEach(function(e){e._h=norm((e.getAttribute('data-k')||'')+' '+e.textContent);});
+function run(){
+  var v=q.value.trim(); clr.style.display=v?'block':'none';
+  var terms=v.toLowerCase().split(/\s+/).filter(Boolean).map(norm).filter(Boolean);
+  var shown=0;
+  items.forEach(function(e){
+    var hit=!terms.length||terms.every(function(t){return e._h.indexOf(t)>-1;});
+    e.classList.toggle('hidden',!hit);
+    if(hit) shown++;
+    if(e.tagName==='DETAILS'&&terms.length&&hit) e.open=true;
+  });
+  empty.style.display=(terms.length&&!shown)?'block':'none';
+}
+q.addEventListener('input',run);
+clr.addEventListener('click',function(){q.value='';run();q.focus();});
+})();
+</script>
+</body>
+</html>
